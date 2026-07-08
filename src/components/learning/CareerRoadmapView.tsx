@@ -91,7 +91,7 @@ export const CareerRoadmapView: React.FC = () => {
             <div key={week.weekNum} className="relative group">
               
               {/* Connecting Dot Pin */}
-              <div className={`absolute -left-[27px] md:-left-[35px] top-5 w-4 h-4 rounded-full flex items-center justify-center transition-all duration-300 z-10 ${style.dot}`}>
+              <div className={`absolute -left-[21px] md:-left-[29px] top-5 w-4 h-4 rounded-full flex items-center justify-center transition-all duration-300 z-10 ${style.dot}`}>
                 {status === 'completed' && <CheckCircle className="w-3.5 h-3.5 text-white fill-emerald-500" />}
                 {status === 'locked' && <Lock className="w-2.5 h-2.5 text-white" />}
                 {status === 'current' && <Play className="w-2.5 h-2.5 text-white fill-current" />}

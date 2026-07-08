@@ -238,7 +238,7 @@ export const PracticeArea: React.FC = () => {
       </div>
 
       {/* 3. SPREADSHEET GRID (Fixed 650px Height Viewport) */}
-      <div className="overflow-auto w-full h-[650px] border-b border-border bg-slate-50/10">
+      <div className="overflow-auto w-full h-[350px] lg:h-[650px] border-b border-border bg-slate-50/10">
         <table className="w-full border-collapse border-spacing-0 select-none text-xs text-foreground bg-card">
           <thead>
             <tr className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-20">
@@ -355,7 +355,7 @@ export const PracticeArea: React.FC = () => {
         </div>
 
         {/* Action Controls: Hint, Check Answer, Next Task */}
-        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0 w-full sm:w-auto justify-end">
           <button
             onClick={handleHintClick}
             className="px-4 py-3 rounded-xl border border-border bg-card hover:bg-slate-50 dark:hover:bg-slate-900 text-muted hover:text-foreground font-extrabold text-xs transition-all active:scale-[0.98] cursor-pointer flex items-center gap-1.5"
