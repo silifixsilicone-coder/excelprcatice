@@ -21,6 +21,7 @@ export const Header: React.FC = () => {
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showLangDropdown, setShowLangDropdown] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   const languages = [
     { code: 'english', label: 'English' },
@@ -31,6 +32,30 @@ export const Header: React.FC = () => {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   const currentLangLabel = languages.find(l => l.code === language)?.label || 'मराठी';
+
+  if (showMobileSearch) {
+    return (
+      <header className="sticky top-0 z-30 w-full h-[76px] border-b border-border bg-card text-card-foreground flex items-center gap-3 px-4 shadow-sm">
+        <button 
+          onClick={() => setShowMobileSearch(false)}
+          className="p-2 rounded-xl hover:bg-accent text-muted hover:text-foreground transition-all cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+          <input
+            type="text"
+            placeholder="Search lessons, formulas, templates..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-11 pl-10 pr-4 bg-slate-50 dark:bg-slate-900 border border-border rounded-custom text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground"
+            autoFocus
+          />
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="sticky top-0 z-30 w-full h-[76px] border-b border-border bg-card/85 backdrop-blur-md text-card-foreground flex items-center justify-between px-6 shadow-sm">
@@ -59,7 +84,10 @@ export const Header: React.FC = () => {
       {/* Right side: Language, Notifications, User Profile info */}
       <div className="flex items-center gap-4">
         {/* Mobile Search Button (simplified icon) */}
-        <button className="sm:hidden p-2.5 rounded-xl hover:bg-accent text-muted transition-all">
+        <button 
+          onClick={() => setShowMobileSearch(true)}
+          className="sm:hidden p-2.5 rounded-xl hover:bg-accent text-muted transition-all cursor-pointer"
+        >
           <Search className="w-5 h-5" />
         </button>
 

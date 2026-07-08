@@ -52,7 +52,8 @@ export default function HomeLayout() {
     completeActiveWeek,
     completedPracticeTaskIds,
     startPracticeTask,
-    setSelectedCareerId
+    setSelectedCareerId,
+    setSidebarOpen
   } = useDashboard();
 
   if (selectedCareerId === null) {
@@ -105,6 +106,14 @@ export default function HomeLayout() {
     <div className="min-h-screen bg-background text-foreground transition-all duration-300 font-sans pb-16 lg:pb-0">
       {/* 1. DESKTOP SIDEBAR */}
       <Sidebar />
+
+      {/* Mobile Sidebar Backdrop Overlay */}
+      {sidebarOpen && (
+        <div 
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-40 lg:hidden transition-all duration-300 cursor-pointer"
+        />
+      )}
 
       {/* 2. MAIN SCROLLABLE CONTENT CONTAINER */}
       <div 

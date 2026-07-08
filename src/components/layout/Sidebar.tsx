@@ -5,7 +5,7 @@ import { useDashboard } from '@/context/DashboardContext';
 import { 
   Home, BookOpen, Calculator, Target, FileSpreadsheet, 
   Trophy, FolderOpen, FileText, TrendingUp, Award, 
-  Crown, Settings, Sparkles, Moon, Sun, ChevronLeft, LogOut
+  Crown, Settings, Sparkles, Moon, Sun, ChevronLeft, LogOut, X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -32,9 +32,9 @@ export const Sidebar: React.FC = () => {
 
   return (
     <aside 
-      className={`fixed top-0 left-0 z-40 h-screen border-r border-border bg-card text-card-foreground transition-all duration-300 ease-in-out flex flex-col
-        ${sidebarOpen ? 'w-[280px]' : 'w-[80px]'}
-        max-lg:hidden`}
+      className={`fixed top-0 left-0 z-50 h-screen border-r border-border bg-card text-card-foreground transition-all duration-300 ease-in-out flex flex-col
+        ${sidebarOpen ? 'w-[280px] translate-x-0' : 'w-[80px] max-lg:-translate-x-full'}
+        max-lg:shadow-2xl`}
     >
       {/* Sidebar Header */}
       <div className="p-5 border-b border-border flex items-center justify-between relative">
@@ -62,10 +62,18 @@ export const Sidebar: React.FC = () => {
           )}
         </div>
 
-        {/* Collapse Button */}
+        {/* Close Button on mobile */}
+        <button 
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-xl hover:bg-accent text-muted hover:text-foreground transition-all cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Collapse Button (desktop only) */}
         <button 
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="absolute -right-3 top-1/2 -translate-y-1/2 bg-card border border-border text-muted hover:text-foreground w-6 h-6 rounded-full flex items-center justify-center shadow-soft hover:shadow-soft-lg transition-all"
+          className="absolute -right-3 top-1/2 -translate-y-1/2 bg-card border border-border text-muted hover:text-foreground w-6 h-6 rounded-full flex items-center justify-center shadow-soft hover:shadow-soft-lg transition-all max-lg:hidden"
         >
           <ChevronLeft className={`w-4 h-4 transition-transform duration-300 ${!sidebarOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -79,7 +87,12 @@ export const Sidebar: React.FC = () => {
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => {
+                setActiveTab(item.id);
+                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                  setSidebarOpen(false);
+                }
+              }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-custom transition-all group relative
                 ${isActive 
                   ? 'bg-primary text-primary-foreground font-semibold shadow-soft shadow-primary/20' 

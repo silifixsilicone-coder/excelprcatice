@@ -198,7 +198,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [theme, setThemeState] = useState<'light' | 'dark'>('light');
   const [language, setLanguageState] = useState('marathi');
   const [isPremium, setIsPremiumState] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Completed items tracking
