@@ -5,6 +5,7 @@ import { levels, Level } from '@/data/levels';
 import { achievements as achievementsData, Achievement } from '@/data/achievements';
 import { modules as modulesList, Module } from '@/data/modules';
 import { lessonsData, LessonDetails } from '@/data/lessons';
+import { practiceBankData } from '@/data/practiceBank';
 
 // Types matching current layout structures
 export interface UserProfile {
@@ -122,6 +123,14 @@ interface DashboardContextType {
   completeChallenge: (id: string) => void;
   toast: string | null;
   setToast: (toast: string | null) => void;
+  completedPracticeTaskIds: string[];
+  practiceAttemptsCount: number;
+  correctPracticeCount: number;
+  bestPracticeStreak: number;
+  practiceTimeTaken: number;
+  practiceAccuracy: number;
+  startPracticeTask: (taskId: string) => void;
+  completePracticeTask: (taskId: string, wasCorrect: boolean) => void;
 }
 
 const defaultGridData = (): SpreadsheetState['grid'] => ({
@@ -180,6 +189,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [activeModuleId, setActiveModuleId] = useState<string | null>('m1'); // m1 starts unlocked
   const [challenges, setChallenges] = useState<Challenge[]>(defaultChallenges);
+  const [completedPracticeTaskIds, setCompletedPracticeTaskIds] = useState<string[]>([]);
+  const [practiceAttemptsCount, setPracticeAttemptsCount] = useState<number>(0);
+  const [correctPracticeCount, setCorrectPracticeCount] = useState<number>(0);
+  const [bestPracticeStreak, setBestPracticeStreak] = useState<number>(0);
+  const [practiceTimeTaken, setPracticeTimeTaken] = useState<number>(0);
 
   // User Profile
   const [user, setUser] = useState<UserProfile>({
@@ -267,6 +281,21 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (storedChallenges) {
       setChallenges(JSON.parse(storedChallenges));
     }
+
+    const storedTasks = localStorage.getItem('pe_completed_tasks_v4');
+    if (storedTasks) setCompletedPracticeTaskIds(JSON.parse(storedTasks));
+
+    const storedAttempts = localStorage.getItem('pe_practice_attempts_v4');
+    if (storedAttempts) setPracticeAttemptsCount(JSON.parse(storedAttempts));
+
+    const storedCorrect = localStorage.getItem('pe_correct_practice_v4');
+    if (storedCorrect) setCorrectPracticeCount(JSON.parse(storedCorrect));
+
+    const storedStreak = localStorage.getItem('pe_best_streak_v4');
+    if (storedStreak) setBestPracticeStreak(JSON.parse(storedStreak));
+
+    const storedTime = localStorage.getItem('pe_time_taken_v4');
+    if (storedTime) setPracticeTimeTaken(JSON.parse(storedTime));
   }, []);
 
   // Theme Sync
@@ -299,7 +328,12 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem('pe_achievements_v2', JSON.stringify(achievements));
     localStorage.setItem('pe_spreadsheet_v2', JSON.stringify(spreadsheet));
     localStorage.setItem('pe_challenges_v3', JSON.stringify(challenges));
-  }, [completedLessonIds, completedModuleIds, activeLessonId, activeModuleId, user, achievements, spreadsheet, challenges, mounted]);
+    localStorage.setItem('pe_completed_tasks_v4', JSON.stringify(completedPracticeTaskIds));
+    localStorage.setItem('pe_practice_attempts_v4', JSON.stringify(practiceAttemptsCount));
+    localStorage.setItem('pe_correct_practice_v4', JSON.stringify(correctPracticeCount));
+    localStorage.setItem('pe_best_streak_v4', JSON.stringify(bestPracticeStreak));
+    localStorage.setItem('pe_time_taken_v4', JSON.stringify(practiceTimeTaken));
+  }, [completedLessonIds, completedModuleIds, activeLessonId, activeModuleId, user, achievements, spreadsheet, challenges, completedPracticeTaskIds, practiceAttemptsCount, correctPracticeCount, bestPracticeStreak, practiceTimeTaken, mounted]);
 
   // Toast helper
   const addToastNotification = (title: string) => {
@@ -314,6 +348,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const learningPercentage = totalLessonsCount > 0 
     ? Math.round((completedLessonIds.length / totalLessonsCount) * 100)
     : 0;
+
+  // Dynamically calculate Practice Accuracy percentage
+  const practiceAccuracy = practiceAttemptsCount > 0
+    ? Math.round((correctPracticeCount / practiceAttemptsCount) * 100)
+    : 100;
 
   // Calculate remaining study time (20 minutes per uncompleted lesson estimate)
   const remainingLessons = totalLessonsCount - completedLessonIds.length;
@@ -546,6 +585,72 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const startPracticeTask = (taskId: string) => {
+    const task = practiceBankData.find(t => t.id === taskId);
+    if (!task) return;
+
+    setActiveTab('dashboard'); // Switch to main workspace tab!
+
+    // Setup practice grid
+    const customGrid = {
+      'Sheet1': task.sampleTable,
+      'Sheet2': {},
+      'Sheet3': {}
+    };
+
+    setSpreadsheet({
+      activeSheet: 'Sheet1',
+      activeCell: task.targetCell,
+      formulaInput: '',
+      taskText: task.description,
+      taskCompleted: false,
+      grid: customGrid,
+      expectedAnswer: task.expectedOutput,
+      activeLessonId: taskId
+    });
+
+    addToastNotification(`🎯 Loaded Practice: "${task.title}"`);
+  };
+
+  const completePracticeTask = (taskId: string, wasCorrect: boolean) => {
+    setPracticeAttemptsCount(prev => prev + 1);
+
+    if (wasCorrect) {
+      setCorrectPracticeCount(prev => prev + 1);
+
+      setCompletedPracticeTaskIds(prevIds => {
+        let nextCompleted = prevIds;
+        if (!prevIds.includes(taskId)) {
+          nextCompleted = [...prevIds, taskId];
+          
+          const task = practiceBankData.find(t => t.id === taskId);
+          const xpReward = task ? task.xpReward : 100;
+
+          setUser(u => {
+            const nextUser = calculateXpProgression(xpReward, u);
+            return {
+              ...nextUser,
+              practiceScore: nextUser.practiceScore + 100
+            };
+          });
+
+          addToastNotification(`🎯 Practice Task Solved! +${xpReward} XP`);
+
+          setTimeout(() => {
+            unlockAchievement('a5'); // First Formula
+            if (nextCompleted.length >= 5) unlockAchievement('a6'); // Practice master
+          }, 100);
+        }
+        return nextCompleted;
+      });
+
+      setPracticeTimeTaken(prev => prev + 3);
+      setBestPracticeStreak(prev => prev + 1);
+    } else {
+      addToastNotification(`❌ Incorrect formula. Try again!`);
+    }
+  };
+
   // Formula input bar typing
   const updateActiveCellFormula = (formula: string) => {
     setSpreadsheet(prev => {
@@ -629,11 +734,16 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           else if (prev.activeLessonId === 'm15_l1') calculatedValue = 'PAYROLL';
           else if (prev.activeLessonId === 'm15_l2') calculatedValue = 'INVOICE';
 
-          // Trigger lesson completions
+          // Trigger lesson or practice completions
           if (prev.activeLessonId && !prev.taskCompleted) {
+            const activeId = prev.activeLessonId!;
             setTimeout(() => {
-              completeLessonManually(prev.activeLessonId!);
-              unlockAchievement('a5'); // First Formula unlocked!
+              if (activeId.startsWith('pt_')) {
+                completePracticeTask(activeId, true);
+              } else {
+                completeLessonManually(activeId);
+                unlockAchievement('a5'); // First Formula unlocked!
+              }
             }, 100);
           }
 
@@ -659,6 +769,13 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }
           };
         } else {
+          if (prev.activeLessonId?.startsWith('pt_')) {
+            const activeId = prev.activeLessonId!;
+            setTimeout(() => {
+              completePracticeTask(activeId, false);
+            }, 100);
+          }
+
           return {
             ...prev,
             grid: {
@@ -756,7 +873,15 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addToastNotification,
       toast, setToast,
       challenges,
-      completeChallenge
+      completeChallenge,
+      completedPracticeTaskIds,
+      practiceAttemptsCount,
+      correctPracticeCount,
+      bestPracticeStreak,
+      practiceTimeTaken,
+      practiceAccuracy,
+      startPracticeTask,
+      completePracticeTask
     }}>
       {mounted ? (
         <>
