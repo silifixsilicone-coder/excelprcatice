@@ -51,7 +51,8 @@ export default function HomeLayout() {
     dailyMissionId,
     completeActiveWeek,
     completedPracticeTaskIds,
-    startPracticeTask
+    startPracticeTask,
+    setSelectedCareerId
   } = useDashboard();
 
   if (selectedCareerId === null) {
@@ -121,13 +122,21 @@ export default function HomeLayout() {
             <div className="space-y-6">
               
               {/* Welcome Header */}
-              <div className="space-y-1 font-sans mb-1">
-                <h2 className="text-xl font-extrabold text-foreground tracking-tight">
-                  Welcome back, {user.role}!
-                </h2>
-                <p className="text-xs text-muted font-semibold tracking-wide text-primary">
-                  📌 Continue your roadmap
-                </p>
+              <div className="flex items-center justify-between font-sans mb-1 flex-wrap gap-2">
+                <div className="space-y-1">
+                  <h2 className="text-xl font-extrabold text-foreground tracking-tight">
+                    Welcome back, {user.role}!
+                  </h2>
+                  <p className="text-xs text-muted font-semibold tracking-wide text-primary">
+                    📌 Continue your roadmap
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedCareerId(null)}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-muted hover:text-foreground border border-border rounded-xl text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  Change Career Goal 🔄
+                </button>
               </div>
 
               {/* Career Roadmaps-based Continue Learning Strip */}
