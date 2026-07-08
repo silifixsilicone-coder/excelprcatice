@@ -6,6 +6,10 @@ import { achievements as achievementsData, Achievement } from '@/data/achievemen
 import { modules as modulesList, Module } from '@/data/modules';
 import { lessonsData, LessonDetails } from '@/data/lessons';
 import { practiceBankData } from '@/data/practiceBank';
+import { careersData } from '@/data/careers';
+import { getRoadmapForCareer, roadmapsData } from '@/data/roadmaps';
+import { dailyMissionsData } from '@/data/missions';
+import { careerLevelsList, careerBadgesList, XP_RULES } from '@/data/xp';
 
 // Types matching current layout structures
 export interface UserProfile {
@@ -131,6 +135,20 @@ interface DashboardContextType {
   practiceAccuracy: number;
   startPracticeTask: (taskId: string) => void;
   completePracticeTask: (taskId: string, wasCorrect: boolean) => void;
+  selectedCareerId: string | null;
+  setSelectedCareerId: React.Dispatch<React.SetStateAction<string | null>>;
+  currentWeek: number;
+  setCurrentWeek: React.Dispatch<React.SetStateAction<number>>;
+  completedWeeks: number[];
+  setCompletedWeeks: React.Dispatch<React.SetStateAction<number[]>>;
+  dailyMissionProgress: number;
+  setDailyMissionProgress: React.Dispatch<React.SetStateAction<number>>;
+  dailyMissionCompleted: boolean;
+  setDailyMissionCompleted: React.Dispatch<React.SetStateAction<boolean>>;
+  dailyMissionId: string;
+  selectCareer: (careerId: string) => void;
+  completeActiveWeek: () => void;
+  incrementDailyMission: (count: number) => void;
 }
 
 const defaultGridData = (): SpreadsheetState['grid'] => ({
@@ -209,10 +227,27 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     maxPracticeScore: 3200
   });
 
-  // Achievements active statuses
+  // Achievements active statuses (mapped to the 7 career badges!)
   const [achievements, setAchievements] = useState<ActiveAchievement[]>(() => 
-    achievementsData.map(a => ({ ...a, unlocked: false }))
+    careerBadgesList.map(b => ({
+      id: b.id,
+      name: b.name,
+      description: b.description,
+      icon: b.iconName === 'BookOpen' ? 'BookOpen' : (b.iconName === 'Calculator' ? 'Calculator' : (b.iconName === 'Trophy' ? 'Trophy' : (b.iconName === 'Flame' ? 'Zap' : 'Award'))),
+      xpReward: 100,
+      unlocked: false,
+      requirementType: b.id.includes('lesson') ? 'lessons' : (b.id.includes('streak') ? 'streak' : (b.id.includes('formula') ? 'formulas' : 'projects')),
+      requirementValue: 1
+    }))
   );
+
+  // Career Path states
+  const [selectedCareerId, setSelectedCareerId] = useState<string | null>(null);
+  const [currentWeek, setCurrentWeek] = useState<number>(1);
+  const [completedWeeks, setCompletedWeeks] = useState<number[]>([]);
+  const [dailyMissionProgress, setDailyMissionProgress] = useState<number>(0);
+  const [dailyMissionCompleted, setDailyMissionCompleted] = useState<boolean>(false);
+  const [dailyMissionId, setDailyMissionId] = useState<string>('m_lessons');
 
   const [notifications, setNotifications] = useState<Notification[]>(defaultNotifications);
 
@@ -296,6 +331,24 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const storedTime = localStorage.getItem('pe_time_taken_v4');
     if (storedTime) setPracticeTimeTaken(JSON.parse(storedTime));
+
+    const storedCareer = localStorage.getItem('pe_career_id_v5');
+    if (storedCareer) setSelectedCareerId(storedCareer);
+
+    const storedWeek = localStorage.getItem('pe_current_week_v5');
+    if (storedWeek) setCurrentWeek(JSON.parse(storedWeek));
+
+    const storedCompWeeks = localStorage.getItem('pe_completed_weeks_v5');
+    if (storedCompWeeks) setCompletedWeeks(JSON.parse(storedCompWeeks));
+
+    const storedMissionProg = localStorage.getItem('pe_mission_progress_v5');
+    if (storedMissionProg) setDailyMissionProgress(JSON.parse(storedMissionProg));
+
+    const storedMissionComp = localStorage.getItem('pe_mission_completed_v5');
+    if (storedMissionComp) setDailyMissionCompleted(JSON.parse(storedMissionComp));
+
+    const storedMissionId = localStorage.getItem('pe_mission_id_v5');
+    if (storedMissionId) setDailyMissionId(storedMissionId);
   }, []);
 
   // Theme Sync
@@ -333,7 +386,13 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem('pe_correct_practice_v4', JSON.stringify(correctPracticeCount));
     localStorage.setItem('pe_best_streak_v4', JSON.stringify(bestPracticeStreak));
     localStorage.setItem('pe_time_taken_v4', JSON.stringify(practiceTimeTaken));
-  }, [completedLessonIds, completedModuleIds, activeLessonId, activeModuleId, user, achievements, spreadsheet, challenges, completedPracticeTaskIds, practiceAttemptsCount, correctPracticeCount, bestPracticeStreak, practiceTimeTaken, mounted]);
+    localStorage.setItem('pe_career_id_v5', selectedCareerId || '');
+    localStorage.setItem('pe_current_week_v5', JSON.stringify(currentWeek));
+    localStorage.setItem('pe_completed_weeks_v5', JSON.stringify(completedWeeks));
+    localStorage.setItem('pe_mission_progress_v5', JSON.stringify(dailyMissionProgress));
+    localStorage.setItem('pe_mission_completed_v5', JSON.stringify(dailyMissionCompleted));
+    localStorage.setItem('pe_mission_id_v5', dailyMissionId);
+  }, [completedLessonIds, completedModuleIds, activeLessonId, activeModuleId, user, achievements, spreadsheet, challenges, completedPracticeTaskIds, practiceAttemptsCount, correctPracticeCount, bestPracticeStreak, practiceTimeTaken, selectedCareerId, currentWeek, completedWeeks, dailyMissionProgress, dailyMissionCompleted, dailyMissionId, mounted]);
 
   // Toast helper
   const addToastNotification = (title: string) => {
@@ -389,13 +448,13 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Extract number from level string: "Level X: Name"
     const levelMatch = currentUser.level.match(/Level\s+(\d+)/);
     let levelNum = levelMatch ? parseInt(levelMatch[1]) : 1;
-    let currentLevelObj = levels.find(l => l.levelNum === levelNum) || levels[0];
+    let currentLevelObj = careerLevelsList.find(l => l.levelNum === levelNum) || careerLevelsList[0];
 
     let leveledUp = false;
-    while (currentXp >= currentLevelObj.xpRequired && levelNum < 16) {
+    while (currentXp >= currentLevelObj.xpRequired && levelNum < careerLevelsList.length) {
       currentXp -= currentLevelObj.xpRequired;
       levelNum += 1;
-      currentLevelObj = levels.find(l => l.levelNum === levelNum) || levels[15];
+      currentLevelObj = careerLevelsList.find(l => l.levelNum === levelNum) || careerLevelsList[careerLevelsList.length - 1];
       leveledUp = true;
     }
 
@@ -407,12 +466,17 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]);
     }
 
+    // Determine role name
+    const careerRole = selectedCareerId 
+      ? (careersData.find(c => c.id === selectedCareerId)?.name || currentUser.role)
+      : currentUser.role;
+
     return {
       ...currentUser,
       xp: currentXp,
       maxXp: currentLevelObj.xpRequired,
       level: `Level ${levelNum}: ${currentLevelObj.name}`,
-      role: currentLevelObj.title
+      role: careerRole
     };
   };
 
@@ -461,24 +525,13 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Run validation checks on achievements
   const checkAchievementsEligibility = (updatedLessons: string[], updatedStreak: number, currentLevelStr: string) => {
-    const levelMatch = currentLevelStr.match(/Level\s+(\d+)/);
-    const levelNum = levelMatch ? parseInt(levelMatch[1]) : 1;
-    
     // Check lessons count badges
     const totalDone = updatedLessons.length;
-    if (totalDone >= 1) unlockAchievement('a1'); // First Lesson
-    if (totalDone >= 10) unlockAchievement('a2'); // 10 Lessons
-    if (totalDone >= 50) unlockAchievement('a3'); // 50 Lessons
-    if (totalDone >= 100) unlockAchievement('a4'); // 100 Lessons
+    if (totalDone >= 1) unlockAchievement('b_first_lesson');
 
     // Check streak counts
-    if (updatedStreak >= 7) unlockAchievement('a7');
-    if (updatedStreak >= 30) unlockAchievement('a8');
-
-    // Check levels
-    if (levelNum >= 2) unlockAchievement('a9'); // Beginner
-    if (levelNum >= 7) unlockAchievement('a10'); // Intermediate
-    if (levelNum >= 13) unlockAchievement('a11'); // Expert
+    if (updatedStreak >= 7) unlockAchievement('b_7day_streak');
+    if (updatedStreak >= 30) unlockAchievement('b_30day_streak');
   };
 
   // Active practice configuration loader
@@ -538,8 +591,8 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCompletedLessonIds(newCompletedLessons);
 
     // Calculate score
-    const scoreGain = 100;
-    const xpGain = 100;
+    const scoreGain = 10;
+    const xpGain = XP_RULES.LESSON; // 10 XP
 
     // Update User Profile
     setUser(u => {
@@ -549,6 +602,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         practiceScore: Math.min(u.practiceScore + scoreGain, u.maxPracticeScore)
       };
       
+      // Increment daily mission progress
+      setTimeout(() => {
+        incrementDailyMission(1);
+      }, 50);
+
       // Compute XP progression
       const nextUser = calculateXpProgression(xpGain, updatedUser);
       
@@ -623,8 +681,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!prevIds.includes(taskId)) {
           nextCompleted = [...prevIds, taskId];
           
-          const task = practiceBankData.find(t => t.id === taskId);
-          const xpReward = task ? task.xpReward : 100;
+          const xpReward = XP_RULES.PRACTICE; // 5 XP
 
           setUser(u => {
             const nextUser = calculateXpProgression(xpReward, u);
@@ -637,8 +694,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           addToastNotification(`🎯 Practice Task Solved! +${xpReward} XP`);
 
           setTimeout(() => {
-            unlockAchievement('a5'); // First Formula
-            if (nextCompleted.length >= 5) unlockAchievement('a6'); // Practice master
+            incrementDailyMission(1);
+            unlockAchievement('b_formula_master');
+            if (nextCompleted.length >= 10) {
+              unlockAchievement('b_practice_champion');
+            }
           }, 100);
         }
         return nextCompleted;
@@ -649,6 +709,68 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } else {
       addToastNotification(`❌ Incorrect formula. Try again!`);
     }
+  };
+
+  const selectCareer = (careerId: string) => {
+    const career = careersData.find(c => c.id === careerId);
+    if (!career) return;
+
+    setSelectedCareerId(careerId);
+    setCurrentWeek(1);
+    setCompletedWeeks([]);
+    setDailyMissionProgress(0);
+    setDailyMissionCompleted(false);
+    setDailyMissionId('m_lessons');
+
+    setUser(u => ({
+      ...u,
+      role: career.name,
+      level: 'Level 1: Excel Beginner'
+    }));
+
+    addToastNotification(`💼 Selected Career Path: "${career.name}"!`);
+  };
+
+  const completeActiveWeek = () => {
+    if (completedWeeks.includes(currentWeek)) return;
+
+    const nextCompleted = [...completedWeeks, currentWeek];
+    setCompletedWeeks(nextCompleted);
+
+    const roadmap = getRoadmapForCareer(selectedCareerId || 'data-entry');
+    const weekItem = roadmap.weeks.find(w => w.weekNum === currentWeek);
+    const xpReward = weekItem?.examLessonId ? XP_RULES.EXAM : XP_RULES.PROJECT;
+
+    setUser(u => {
+      const nextUser = calculateXpProgression(xpReward, u);
+      return nextUser;
+    });
+
+    addToastNotification(`🎉 Completed Week ${currentWeek}! +${xpReward} XP awarded.`);
+
+    if (currentWeek === 8) {
+      unlockAchievement('b_roadmap_completed');
+      unlockAchievement('b_job_ready');
+    }
+
+    if (currentWeek < 8) {
+      setCurrentWeek(prev => prev + 1);
+    }
+  };
+
+  const incrementDailyMission = (count: number) => {
+    if (dailyMissionCompleted) return;
+
+    const mission = dailyMissionsData.find(m => m.id === dailyMissionId) || dailyMissionsData[0];
+    setDailyMissionProgress(prev => {
+      const nextProgress = prev + count;
+      if (nextProgress >= mission.targetCount) {
+        setDailyMissionCompleted(true);
+        setUser(u => calculateXpProgression(mission.xpReward, u));
+        addToastNotification(`🔥 Completed Daily Mission: "${mission.taskText}"! +${mission.xpReward} XP`);
+      }
+      return nextProgress;
+    });
   };
 
   // Formula input bar typing
@@ -881,7 +1003,21 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       practiceTimeTaken,
       practiceAccuracy,
       startPracticeTask,
-      completePracticeTask
+      completePracticeTask,
+      selectedCareerId,
+      setSelectedCareerId,
+      currentWeek,
+      setCurrentWeek,
+      completedWeeks,
+      setCompletedWeeks,
+      dailyMissionProgress,
+      setDailyMissionProgress,
+      dailyMissionCompleted,
+      setDailyMissionCompleted,
+      dailyMissionId,
+      selectCareer,
+      completeActiveWeek,
+      incrementDailyMission
     }}>
       {mounted ? (
         <>

@@ -12,9 +12,14 @@ import { Projects } from '@/components/dashboard/Projects';
 import { RoadmapView } from '@/components/learning/RoadmapView';
 import { LessonViewer } from '@/components/learning/LessonViewer';
 import { FormulasPageView } from '@/components/learning/FormulasPageView';
+import { careersData } from '@/data/careers';
+import { getRoadmapForCareer } from '@/data/roadmaps';
+import { dailyMissionsData } from '@/data/missions';
+import { practiceBankData } from '@/data/practiceBank';
 import { PracticePageView } from '@/components/learning/PracticePageView';
 import { ExamsPageView } from '@/components/learning/ExamsPageView';
 import { ProgressPageView } from '@/components/learning/ProgressPageView';
+import { CareerSelectionView } from '@/components/learning/CareerSelectionView';
 import { lessonsData } from '@/data/lessons';
 import { 
   Home, BookOpen, Calculator, Target, FolderOpen, 
@@ -37,8 +42,54 @@ export default function HomeLayout() {
     estimatedRemainingTime,
     recommendedNextLesson,
     modules,
-    achievements
+    achievements,
+    selectedCareerId,
+    currentWeek,
+    completedWeeks,
+    dailyMissionProgress,
+    dailyMissionCompleted,
+    dailyMissionId,
+    completeActiveWeek,
+    completedPracticeTaskIds,
+    startPracticeTask
   } = useDashboard();
+
+  if (selectedCareerId === null) {
+    return <CareerSelectionView />;
+  }
+
+  // Find current career details
+  const currentCareer = careersData.find(c => c.id === selectedCareerId) || careersData[0];
+  const careerRoadmap = getRoadmapForCareer(selectedCareerId || 'data-entry');
+  const activeWeekItem = careerRoadmap.weeks.find(w => w.weekNum === currentWeek) || careerRoadmap.weeks[0];
+
+  // Calculate study stats
+  const careerLessonsList = careerRoadmap.weeks.flatMap(w => w.lessonIds);
+  const totalCareerLessons = careerLessonsList.length;
+  const completedCareerLessonsCount = careerLessonsList.filter(id => completedLessonIds.includes(id)).length;
+  const remainingCareerLessons = totalCareerLessons - completedCareerLessonsCount;
+
+  // Active week stats
+  const activeWeekLessonsCount = activeWeekItem.lessonIds.length;
+  const completedActiveWeekLessons = activeWeekItem.lessonIds.filter(id => completedLessonIds.includes(id));
+  const isWeekLessonsCompleted = completedActiveWeekLessons.length === activeWeekLessonsCount;
+  const weekProgressPercentage = Math.round((completedActiveWeekLessons.length / activeWeekLessonsCount) * 100) || 0;
+
+  // Next roadmap target item details
+  const nextRoadmapLessonId = activeWeekItem.lessonIds.find(id => !completedLessonIds.includes(id));
+  const nextRoadmapLessonObj = nextRoadmapLessonId ? lessonsData[nextRoadmapLessonId] : null;
+
+  // Check if practice is complete
+  const isPracticeCompleted = activeWeekItem.practiceTaskId 
+    ? completedPracticeTaskIds.includes(activeWeekItem.practiceTaskId)
+    : true;
+
+  // Remaining weeks count
+  const remainingWeeksCount = Math.max(8 - completedWeeks.length, 1);
+  const estimatedCompletionText = `${remainingWeeksCount} Week${remainingWeeksCount > 1 ? 's' : ''}`;
+
+  // Current mission details
+  const activeMissionObj = dailyMissionsData.find(m => m.id === dailyMissionId) || dailyMissionsData[0];
 
   // Mobile Bottom Navigation items (simplified mapping)
   const mobileNavItems = [
@@ -69,53 +120,88 @@ export default function HomeLayout() {
             /* MAIN DASHBOARD (PRACTICE-FIRST IA GRID LAYOUT) */
             <div className="space-y-6">
               
-              {/* Compact Continue Learning Strip (Height: 90px) instead of Hero Banner */}
-              {recommendedNextLesson && (
-                <div className="h-[90px] bg-card text-card-foreground border border-border rounded-custom px-5 flex items-center justify-between gap-4 shadow-sm font-sans shrink-0 overflow-hidden">
-                  {/* Details */}
-                  <div className="flex items-center gap-4 flex-1 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                      <BookOpen className="w-5 h-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[10px] text-muted font-bold block uppercase tracking-wider">
-                        {modules.find(m => m.id === recommendedNextLesson.moduleId)?.name || 'Curriculum Module'}
-                      </span>
-                      <span className="text-sm font-extrabold text-foreground truncate block mt-0.5">
-                        {recommendedNextLesson.title}
-                      </span>
-                    </div>
+              {/* Welcome Header */}
+              <div className="space-y-1 font-sans mb-1">
+                <h2 className="text-xl font-extrabold text-foreground tracking-tight">
+                  Welcome back, {user.role}!
+                </h2>
+                <p className="text-xs text-muted font-semibold tracking-wide text-primary">
+                  📌 Continue your roadmap
+                </p>
+              </div>
+
+              {/* Career Roadmaps-based Continue Learning Strip */}
+              <div className="h-[90px] bg-card text-card-foreground border border-border rounded-custom px-5 flex items-center justify-between gap-4 shadow-sm font-sans shrink-0 overflow-hidden">
+                {/* Details */}
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-[10px] text-muted font-bold block uppercase tracking-wider">
+                      Week {currentWeek}: {activeWeekItem.title}
+                    </span>
+                    <span className="text-sm font-extrabold text-foreground truncate block mt-0.5">
+                      {!isWeekLessonsCompleted 
+                        ? (nextRoadmapLessonObj?.title || 'Next Lesson')
+                        : (!isPracticeCompleted 
+                          ? 'Weekly Practical Challenge' 
+                          : 'Weekly Milestones Cleared!')}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Progress Bar & Time */}
+                <div className="hidden md:flex flex-col gap-1.5 w-48 shrink-0">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-muted">
+                    <span>Week Progress</span>
+                    <span>{weekProgressPercentage}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-primary transition-all duration-500" style={{ width: `${weekProgressPercentage}%` }} />
+                  </div>
+                </div>
+
+                {/* Time & Resume Button */}
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right hidden sm:block">
+                    <span className="text-[10px] text-muted font-bold uppercase tracking-wider block">Estimated Completion</span>
+                    <span className="text-xs font-bold text-foreground mt-0.5 block">{estimatedCompletionText} remaining</span>
                   </div>
 
-                  {/* Progress Bar & Time */}
-                  <div className="hidden md:flex flex-col gap-1.5 w-48 shrink-0">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-muted">
-                      <span>Total Progress</span>
-                      <span>{learningPercentage}%</span>
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div className="h-full bg-primary transition-all duration-500" style={{ width: `${learningPercentage}%` }} />
-                    </div>
-                  </div>
-
-                  {/* Time & Resume Button */}
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="text-right hidden sm:block">
-                      <span className="text-[10px] text-muted font-bold uppercase tracking-wider block">Estimated Remaining</span>
-                      <span className="text-xs font-bold text-foreground mt-0.5 block">{estimatedRemainingTime} study time</span>
-                    </div>
+                  {!isWeekLessonsCompleted ? (
                     <button
                       onClick={() => {
-                        setActiveLessonId(recommendedNextLesson.id);
-                        setActiveTab('learn');
+                        if (nextRoadmapLessonId) {
+                          setActiveLessonId(nextRoadmapLessonId);
+                          setActiveTab('learn');
+                        }
                       }}
                       className="bg-primary hover:bg-primary-hover text-primary-foreground font-bold px-4 py-2.5 rounded-xl text-xs shadow-soft transition-all active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0"
                     >
                       Resume Learning ➡️
                     </button>
-                  </div>
+                  ) : (!isPracticeCompleted ? (
+                    <button
+                      onClick={() => {
+                        if (activeWeekItem.practiceTaskId) {
+                          startPracticeTask(activeWeekItem.practiceTaskId);
+                        }
+                      }}
+                      className="bg-primary hover:bg-primary-hover text-primary-foreground font-bold px-4 py-2.5 rounded-xl text-xs shadow-soft transition-all active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0 animate-bounce"
+                    >
+                      Solve Week Practice 🏋️
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => completeActiveWeek()}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-soft transition-all active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shrink-0 animate-pulse"
+                    >
+                      Complete Week {currentWeek} 🎉
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
 
               {/* Grid split: 70% Left Workspace, 30% Right Sidebar */}
               <div className="grid grid-cols-1 lg:grid-cols-10 gap-6 items-start">
@@ -190,45 +276,42 @@ export default function HomeLayout() {
                   {/* Top: Progress Card */}
                   <ProgressRingCard />
 
-                  {/* Middle: Today's Challenge */}
+                  {/* Middle: Today's Mission */}
                   <div className="space-y-3 font-sans">
-                    <span className="font-bold text-sm text-foreground block">Today's Challenge</span>
-                    {challenges.slice(0, 1).map((challenge) => {
-                      const isDone = challenge.progress === 100;
-                      return (
-                        <div
-                          key={challenge.id}
-                          className="bg-card text-card-foreground border border-border p-5 rounded-custom shadow-sm flex flex-col justify-between gap-4 relative"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full border text-green-600 bg-green-500/10 border-green-500/20">
-                              {challenge.difficulty}
-                            </span>
-                            <span className="text-[10px] font-bold text-amber-500 flex items-center gap-1">
-                              <Zap className="w-3.5 h-3.5 fill-current" />
-                              +{challenge.xpReward} XP
-                            </span>
-                          </div>
-                          <div className="space-y-1">
-                            <h4 className="text-xs font-extrabold text-foreground truncate">{challenge.name}</h4>
-                            <p className="text-[11px] text-muted font-medium leading-relaxed">{challenge.description}</p>
-                          </div>
-                          {isDone ? (
-                            <div className="bg-emerald-500/10 border border-emerald-500/20 text-primary font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5">
-                              <Check className="w-4 h-4 stroke-[3px]" />
-                              Claimed
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => completeChallenge(challenge.id)}
-                              className="bg-primary hover:bg-primary-hover text-primary-foreground font-bold py-2.5 px-4 rounded-xl text-[10px] transition-all active:scale-[0.98] cursor-pointer text-center"
-                            >
-                              Start Challenge
-                            </button>
-                          )}
+                    <span className="font-bold text-sm text-foreground block">Today's Mission</span>
+                    <div className="bg-card text-card-foreground border border-border p-5 rounded-custom shadow-sm flex flex-col justify-between gap-4 relative">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full border text-emerald-600 bg-emerald-500/10 border-emerald-500/20">
+                          Active Goal
+                        </span>
+                        <span className="text-[10px] font-bold text-amber-500 flex items-center gap-1">
+                          <Zap className="w-3.5 h-3.5 fill-current" />
+                          +{activeMissionObj.xpReward} XP
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <h4 className="text-xs font-extrabold text-foreground">{activeMissionObj.taskText}</h4>
+                        <div className="flex items-center justify-between text-[10px] text-muted font-bold pt-1">
+                          <span>Progress: {Math.min(dailyMissionProgress, activeMissionObj.targetCount)} / {activeMissionObj.targetCount}</span>
+                          <span>{Math.round((Math.min(dailyMissionProgress, activeMissionObj.targetCount) / activeMissionObj.targetCount) * 100)}%</span>
                         </div>
-                      );
-                    })}
+                        <div className="w-full h-1 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-1.5">
+                          <div className="h-full bg-primary transition-all duration-300" style={{ width: `${(Math.min(dailyMissionProgress, activeMissionObj.targetCount) / activeMissionObj.targetCount) * 100}%` }} />
+                        </div>
+                      </div>
+
+                      {dailyMissionCompleted ? (
+                        <div className="bg-emerald-500/10 border border-emerald-500/20 text-primary font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5">
+                          <Check className="w-4 h-4 stroke-[3px]" />
+                          Mission Cleared 🎉
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-muted text-center py-1 font-semibold">
+                          Earn XP by completing lessons or practice tasks
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Bottom: Quick Stats */}
